@@ -39,3 +39,8 @@ scripts/llm.py
 scripts/benchmark_kimi*.json
 scripts/benchmark_kimi*.py
 paper/
+
+# respaldos locales del skill (no van al repo)
+backups/
+# CLAUDE.md generado por `graphify claude install`
+CLAUDE.md

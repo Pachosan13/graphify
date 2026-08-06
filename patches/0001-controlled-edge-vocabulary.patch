@@ -1,0 +1,921 @@
+From be3b814511b46de61e8f41926994d27db6869554 Mon Sep 17 00:00:00 2001
+From: pachosan13 <fransan13680@gmail.com>
+Date: Mon, 8 Jun 2026 21:10:25 -0500
+Subject: [PATCH] feat(skill): re-apply controlled edge vocabulary on v8 (port
+ of f046579)
+
+Rich semantic edge vocab (supports/contradicts/depends_on/derived_from/part_of/preceded_by/followed_by/authored_by/tagged_with/related_to/rationale_for/...) re-applied over v8 skillgen. Originally pachosan13@f046579 on v2; v8 reorganized into progressive-disclosure fragments, so it now lives in the shared extraction-spec reference (block+enum) and propagates to all 18 hosts + headless llm.py. Monoliths (aider/devin) carry enum-only to satisfy monolith-roundtrip. All skillgen guards green.
+
+Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>
+---
+ .gitignore                                      |  2 ++
+ graphify/llm.py                                 |  2 +-
+ graphify/skill-aider.md                         |  2 +-
+ graphify/skill-devin.md                         |  2 +-
+ .../skills/amp/references/extraction-spec.md    | 17 ++++++++++++++++-
+ .../skills/claude/references/extraction-spec.md | 17 ++++++++++++++++-
+ .../skills/claw/references/extraction-spec.md   | 17 ++++++++++++++++-
+ .../skills/codex/references/extraction-spec.md  | 17 ++++++++++++++++-
+ .../copilot/references/extraction-spec.md       | 17 ++++++++++++++++-
+ .../skills/droid/references/extraction-spec.md  | 17 ++++++++++++++++-
+ .../skills/kilo/references/extraction-spec.md   | 17 ++++++++++++++++-
+ .../skills/kiro/references/extraction-spec.md   | 17 ++++++++++++++++-
+ .../opencode/references/extraction-spec.md      | 17 ++++++++++++++++-
+ .../skills/pi/references/extraction-spec.md     | 17 ++++++++++++++++-
+ .../skills/trae/references/extraction-spec.md   | 17 ++++++++++++++++-
+ .../skills/vscode/references/extraction-spec.md | 17 ++++++++++++++++-
+ .../windows/references/extraction-spec.md       | 17 ++++++++++++++++-
+ .../skillgen/expected/graphify__skill-aider.md  |  2 +-
+ .../skillgen/expected/graphify__skill-devin.md  |  2 +-
+ ..._skills__amp__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...ills__claude__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...skills__claw__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...kills__codex__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...lls__copilot__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...kills__droid__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...skills__kilo__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...skills__kiro__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...ls__opencode__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...__skills__pi__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...skills__trae__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...ills__vscode__references__extraction-spec.md | 17 ++++++++++++++++-
+ ...lls__windows__references__extraction-spec.md | 17 ++++++++++++++++-
+ tools/skillgen/fragments/core/aider.md          |  2 +-
+ tools/skillgen/fragments/core/devin.md          |  2 +-
+ .../shared/extraction-spec-compact.md           | 17 ++++++++++++++++-
+ .../references/shared/extraction-spec.md        | 17 ++++++++++++++++-
+ 36 files changed, 457 insertions(+), 35 deletions(-)
+
+diff --git a/.gitignore b/.gitignore
+index fe09637..6379a64 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,6 +1,8 @@
+ venv/
+ .venv/
++.venv-v8/
+ env/
++.DS_Store
+ __pycache__/
+ *.pyc
+ *.egg-info/
+diff --git a/graphify/llm.py b/graphify/llm.py
+index 513c1e5..392e979 100644
+--- a/graphify/llm.py
++++ b/graphify/llm.py
+@@ -267,7 +267,7 @@ Node ID format: lowercase, only [a-z0-9_], no dots or slashes.
+ Format: {stem}_{entity} where stem = filename without extension, entity = symbol name (both normalised).
+ 
+ Output exactly this schema:
+-{"nodes":[{"id":"stem_entity","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"stem_entity","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[],"input_tokens":0,"output_tokens":0}
+ """
+ 
+ _DEEP_EXTRACTION_SUFFIX = """\
+diff --git a/graphify/skill-aider.md b/graphify/skill-aider.md
+index 6f37a5d..d6f4e0e 100644
+--- a/graphify/skill-aider.md
++++ b/graphify/skill-aider.md
+@@ -262,7 +262,7 @@ Process each file one at a time. For each file:
+ 3. Accumulate results across all files
+ 
+ Schema for each file's output:
+-{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ After processing all files, write the accumulated result to `.graphify_semantic_new.json`.
+ 
+diff --git a/graphify/skill-devin.md b/graphify/skill-devin.md
+index 6e46612..0d7d157 100644
+--- a/graphify/skill-devin.md
++++ b/graphify/skill-devin.md
+@@ -311,7 +311,7 @@ Extraction rules:
+ - AMBIGUOUS edges: 0.1-0.3
+ 
+ Schema:
+-{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Files:
+ FILE_LIST
+diff --git a/graphify/skills/amp/references/extraction-spec.md b/graphify/skills/amp/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/amp/references/extraction-spec.md
++++ b/graphify/skills/amp/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/claude/references/extraction-spec.md b/graphify/skills/claude/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/claude/references/extraction-spec.md
++++ b/graphify/skills/claude/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/claw/references/extraction-spec.md b/graphify/skills/claw/references/extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/graphify/skills/claw/references/extraction-spec.md
++++ b/graphify/skills/claw/references/extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/graphify/skills/codex/references/extraction-spec.md b/graphify/skills/codex/references/extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/graphify/skills/codex/references/extraction-spec.md
++++ b/graphify/skills/codex/references/extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/graphify/skills/copilot/references/extraction-spec.md b/graphify/skills/copilot/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/copilot/references/extraction-spec.md
++++ b/graphify/skills/copilot/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/droid/references/extraction-spec.md b/graphify/skills/droid/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/droid/references/extraction-spec.md
++++ b/graphify/skills/droid/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/kilo/references/extraction-spec.md b/graphify/skills/kilo/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/kilo/references/extraction-spec.md
++++ b/graphify/skills/kilo/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/kiro/references/extraction-spec.md b/graphify/skills/kiro/references/extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/graphify/skills/kiro/references/extraction-spec.md
++++ b/graphify/skills/kiro/references/extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/graphify/skills/opencode/references/extraction-spec.md b/graphify/skills/opencode/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/opencode/references/extraction-spec.md
++++ b/graphify/skills/opencode/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/pi/references/extraction-spec.md b/graphify/skills/pi/references/extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/graphify/skills/pi/references/extraction-spec.md
++++ b/graphify/skills/pi/references/extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/graphify/skills/trae/references/extraction-spec.md b/graphify/skills/trae/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/trae/references/extraction-spec.md
++++ b/graphify/skills/trae/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/vscode/references/extraction-spec.md b/graphify/skills/vscode/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/vscode/references/extraction-spec.md
++++ b/graphify/skills/vscode/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/graphify/skills/windows/references/extraction-spec.md b/graphify/skills/windows/references/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/graphify/skills/windows/references/extraction-spec.md
++++ b/graphify/skills/windows/references/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skill-aider.md b/tools/skillgen/expected/graphify__skill-aider.md
+index 6f37a5d..d6f4e0e 100644
+--- a/tools/skillgen/expected/graphify__skill-aider.md
++++ b/tools/skillgen/expected/graphify__skill-aider.md
+@@ -262,7 +262,7 @@ Process each file one at a time. For each file:
+ 3. Accumulate results across all files
+ 
+ Schema for each file's output:
+-{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ After processing all files, write the accumulated result to `.graphify_semantic_new.json`.
+ 
+diff --git a/tools/skillgen/expected/graphify__skill-devin.md b/tools/skillgen/expected/graphify__skill-devin.md
+index 6e46612..0d7d157 100644
+--- a/tools/skillgen/expected/graphify__skill-devin.md
++++ b/tools/skillgen/expected/graphify__skill-devin.md
+@@ -311,7 +311,7 @@ Extraction rules:
+ - AMBIGUOUS edges: 0.1-0.3
+ 
+ Schema:
+-{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Files:
+ FILE_LIST
+diff --git a/tools/skillgen/expected/graphify__skills__amp__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__amp__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__amp__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__amp__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__claude__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__claude__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__claude__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__claude__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__claw__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__claw__references__extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/tools/skillgen/expected/graphify__skills__claw__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__claw__references__extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/tools/skillgen/expected/graphify__skills__codex__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__codex__references__extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/tools/skillgen/expected/graphify__skills__codex__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__codex__references__extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/tools/skillgen/expected/graphify__skills__copilot__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__copilot__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__copilot__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__copilot__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__droid__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__droid__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__droid__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__droid__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__kilo__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__kilo__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__kilo__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__kilo__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__kiro__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__kiro__references__extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/tools/skillgen/expected/graphify__skills__kiro__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__kiro__references__extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/tools/skillgen/expected/graphify__skills__opencode__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__opencode__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__opencode__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__opencode__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__pi__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__pi__references__extraction-spec.md
+index 231da82..b6b6009 100644
+--- a/tools/skillgen/expected/graphify__skills__pi__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__pi__references__extraction-spec.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/tools/skillgen/expected/graphify__skills__trae__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__trae__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__trae__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__trae__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__vscode__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__vscode__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__vscode__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__vscode__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/expected/graphify__skills__windows__references__extraction-spec.md b/tools/skillgen/expected/graphify__skills__windows__references__extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/expected/graphify__skills__windows__references__extraction-spec.md
++++ b/tools/skillgen/expected/graphify__skills__windows__references__extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+diff --git a/tools/skillgen/fragments/core/aider.md b/tools/skillgen/fragments/core/aider.md
+index 6f37a5d..d6f4e0e 100644
+--- a/tools/skillgen/fragments/core/aider.md
++++ b/tools/skillgen/fragments/core/aider.md
+@@ -262,7 +262,7 @@ Process each file one at a time. For each file:
+ 3. Accumulate results across all files
+ 
+ Schema for each file's output:
+-{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ After processing all files, write the accumulated result to `.graphify_semantic_new.json`.
+ 
+diff --git a/tools/skillgen/fragments/core/devin.md b/tools/skillgen/fragments/core/devin.md
+index 6e46612..0d7d157 100644
+--- a/tools/skillgen/fragments/core/devin.md
++++ b/tools/skillgen/fragments/core/devin.md
+@@ -311,7 +311,7 @@ Extraction rules:
+ - AMBIGUOUS edges: 0.1-0.3
+ 
+ Schema:
+-{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++{"nodes":[{"id":"filestem_entityname","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Files:
+ FILE_LIST
+diff --git a/tools/skillgen/fragments/references/shared/extraction-spec-compact.md b/tools/skillgen/fragments/references/shared/extraction-spec-compact.md
+index 231da82..b6b6009 100644
+--- a/tools/skillgen/fragments/references/shared/extraction-spec-compact.md
++++ b/tools/skillgen/fragments/references/shared/extraction-spec-compact.md
+@@ -25,5 +25,20 @@ Rules:
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the immediate parent directory + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent. `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`. Top-level files use just the filename stem. This must match the AST extractor's ID. Never append chunk or sequence suffixes — IDs must be deterministic from the label alone.
+ 
+ Output exactly this JSON (no other text):
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ ```
+diff --git a/tools/skillgen/fragments/references/shared/extraction-spec.md b/tools/skillgen/fragments/references/shared/extraction-spec.md
+index 2bfb873..6582a34 100644
+--- a/tools/skillgen/fragments/references/shared/extraction-spec.md
++++ b/tools/skillgen/fragments/references/shared/extraction-spec.md
+@@ -61,7 +61,22 @@ confidence_score is REQUIRED on every edge - never omit it, never use 0.5 as a d
+ Node ID format: lowercase, only `[a-z0-9_]`, no dots or slashes. Format: `{stem}_{entity}` where stem is `{parent_dir}_{filename_without_ext}` (the **immediate** parent directory name + the filename stem, both lowercased with non-alphanumeric chars replaced by `_`) and entity is the symbol name similarly normalized. Only one level of parent is used — not the full path. Examples: `src/auth/session.py` + `ValidateToken` → `auth_session_validatetoken`; `lib/utils/helpers.py` + `parse_url` → `utils_helpers_parse_url`; `tests/test_foo.py` + `_helper` → `tests_test_foo_helper`. Top-level files (no parent dir, e.g. `setup.py`) use just the filename stem: `setup_my_func`. This must match the ID the AST extractor generates — using just the filename (e.g., `session_validatetoken`) or the full path (e.g., `src_auth_session_validatetoken`) will create orphan ghost-duplicate nodes. If you are re-extracting a project that had ghost duplicates under the old format, the user should run `graphify extract --force` to rebuild cleanly. CRITICAL: never append chunk numbers, sequence numbers, or any suffix to an ID (no `_c1`, `_c2`, `_chunk2`, etc.). IDs must be deterministic from the label alone — the same entity must always produce the same ID regardless of which chunk processes it.
+ 
+ Generate the extraction JSON matching this schema exactly:
+-{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"calls|implements|references|cites|conceptually_related_to|shares_data_with|semantically_similar_to|rationale_for","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
++CONTROLLED EDGE VOCABULARY (pick the most specific that applies — `related_to` is fallback, avoid it when something more specific fits):
++- supports — A reinforces, backs up, or provides evidence for B (claim <- evidence, decision <- rationale)
++- contradicts — A opposes, refutes, or conflicts with B (decision vs. counter-evidence; rule vs. exception)
++- depends_on — A requires B to be true / to function / to exist (decision depends on assumption; feature depends on infra)
++- derived_from — A was generated, extracted, or inspired by B (summary derived from doc; pattern derived from incident)
++- part_of — A is a structural component of B (feature part of product; tactic part of strategy)
++- preceded_by / followed_by — A came before / after B in time or order
++- authored_by — A was created or written by B (post authored_by person; doc authored_by author)
++- tagged_with — A is categorized/tagged with concept B (topic, theme, label)
++- related_to — generic association; use ONLY when none of the above fit
++- rationale_for — B explains WHY A exists or was decided (rationale node -> concept it explains)
++- references / cites — A explicitly references or cites B (citation, "see section 3.2", hyperlink)
++- semantically_similar_to — A and B solve the same problem without a structural link (non-obvious cross-file, INFERRED, 0.6-0.95)
++- calls / implements / conceptually_related_to / shares_data_with — code/legacy edges; AST already covers calls/imports, do not duplicate
++
++{"nodes":[{"id":"session_validatetoken","label":"Human Readable Name","file_type":"code|document|paper|image|rationale|concept","source_file":"relative/path","source_location":null,"source_url":null,"captured_at":null,"author":null,"contributor":null}],"edges":[{"source":"node_id","target":"node_id","relation":"supports|contradicts|depends_on|derived_from|part_of|preceded_by|followed_by|authored_by|tagged_with|related_to|rationale_for|references|cites|semantically_similar_to|calls|implements|conceptually_related_to|shares_data_with","confidence":"EXTRACTED|INFERRED|AMBIGUOUS","confidence_score":1.0,"source_file":"relative/path","source_location":null,"weight":1.0}],"hyperedges":[{"id":"snake_case_id","label":"Human Readable Label","nodes":["node_id1","node_id2","node_id3"],"relation":"participate_in|implement|form","confidence":"EXTRACTED|INFERRED","confidence_score":0.75,"source_file":"relative/path"}],"input_tokens":0,"output_tokens":0}
+ 
+ Then write the JSON to disk using the Write tool at this exact absolute path (no relative paths — Write resolves relative paths against an undefined cwd and the file will be silently lost):
+ CHUNK_PATH
+-- 
+2.50.1 (Apple Git-155)
+
